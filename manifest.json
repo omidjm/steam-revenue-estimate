@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Revenue Estimate for Steam",
+  "version": "1.0.0",
+  "description": "Shows a rough gross revenue estimate for games on Steam store, search, wishlist and publisher pages. Not affiliated with Valve.",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://store.steampowered.com/app/*"],
+      "js": ["estimate.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://store.steampowered.com/search*",
+        "https://store.steampowered.com/wishlist/*",
+        "https://store.steampowered.com/publisher/*",
+        "https://store.steampowered.com/developer/*"
+      ],
+      "js": ["estimate.js", "lists.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
