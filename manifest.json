@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Revenue Estimate for Steam",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shows a rough gross revenue estimate for games on Steam store, search, wishlist and publisher pages. Not affiliated with Valve.",
   "icons": {
     "16": "icons/16.png",

@@ -58,3 +58,6 @@
 }
 .gmx-chip.gmx-under { display: block; margin-left: 0; line-height: 18px; }
 .gmx-chip.gmx-dim { color: #8f98a0; }
+/* Keep the estimate next to the title where Steam stretches the title */
+a:has(+ .gmx-chip:not(.gmx-under)) { flex: 0 1 auto !important; }
+.gmx-chip:not(.gmx-under) { flex-shrink: 0; }

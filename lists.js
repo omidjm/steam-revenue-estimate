@@ -44,14 +44,20 @@
   // links without text are skipped, as the title link next to them counts.
   function scanCards() {
     for (const link of document.querySelectorAll('a[href*="/app/"]')) {
-      const id = /^https:\/\/store\.steampowered\.com\/app\/(\d+)/.exec(link.href)?.[1];
-      if (!id || link.hash || !link.textContent.trim()) continue;
+      const id = appId(link);
+      if (!id || !hasLabel(link)) continue;
       if (link.closest("header, footer, nav, #global_header, #store_header")) continue;
       // Skip links in running text, such as a publisher's description.
       const inText = [...link.parentNode.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
       if (inText) continue;
       const next = link.nextElementSibling;
-      place(id, next?.classList.contains("gmx-chip") ? next : null, (chip) => {
+      const chip = next?.classList.contains("gmx-chip") ? next : null;
+      // One estimate per game card: wishlist rows also link the price.
+      if (firstInCard(link, id) !== link) {
+        chip?.remove();
+        continue;
+      }
+      place(id, chip, (chip) => {
         // On its own line, unless the page lays the title out in a row.
         const box = getComputedStyle(link.parentNode);
         const inRow = box.display.includes("flex") && box.flexDirection.startsWith("row");
@@ -59,6 +65,26 @@
         link.after(chip);
       });
     }
+  }
+
+  function appId(link) {
+    return /^https:\/\/store\.steampowered\.com\/app\/(\d+)/.exec(link.href)?.[1];
+  }
+
+  function hasLabel(link) {
+    return !link.hash && !!link.textContent.trim();
+  }
+
+  // The first labelled link in the card around this one. A card is the
+  // largest surrounding element that links to no other game.
+  function firstInCard(link, id) {
+    let first = link;
+    for (let box = link.parentElement; box && box !== document.body; box = box.parentElement) {
+      const links = [...box.querySelectorAll('a[href*="/app/"]')];
+      if (links.some((l) => appId(l) !== id)) break;
+      first = links.find(hasLabel) ?? first;
+    }
+    return first;
   }
 
   function place(id, chip, insert) {

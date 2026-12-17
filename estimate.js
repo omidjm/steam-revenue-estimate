@@ -18,7 +18,7 @@ globalThis.Gmx = (() => {
 
   const API = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1";
   const BATCH = 50;
-  const CACHE_PREFIX = "game:";
+  const CACHE_PREFIX = "game2:"; // change when the cached fields change
 
   const usd = (n) =>
     new Intl.NumberFormat("en-US", {
@@ -75,7 +75,7 @@ globalThis.Gmx = (() => {
     const input = {
       ids: ids.map((id) => ({ appid: +id })),
       context: { language: "english", country_code: "US", steam_realm: 1 },
-      data_request: { include_release: true, include_reviews: true }
+      data_request: { include_release: true, include_reviews: true, include_all_purchase_options: true }
     };
     const res = await fetch(`${API}?input_json=${encodeURIComponent(JSON.stringify(input))}`, {
       credentials: "omit"
@@ -87,7 +87,9 @@ globalThis.Gmx = (() => {
     const out = {};
     for (const item of items) {
       if (!item.appid) continue;
-      const buy = item.best_purchase_option;
+      // The game's own package comes first among the non-bundle options.
+      // Steam's "best" option can be a bundle with other games.
+      const buy = item.purchase_options?.find((o) => o.packageid && !o.recurrence_info);
       out[item.appid] = {
         // For paid games this counts only reviews from Steam purchases, in
         // all languages. Players who activated a key bought elsewhere are
