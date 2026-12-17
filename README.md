@@ -21,7 +21,7 @@ Download or clone this repository first. The same folder works in all three brow
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click **Load Temporary Add-on** and pick `manifest.json` in the folder.
 
-Passes Mozilla's checker, but not yet tried in Firefox itself. Firefox removes it when you quit. A permanent install needs a copy signed by Mozilla, which there isn't yet.
+Tested in Firefox 162 on Windows. Firefox removes it when you quit. A permanent install needs a copy signed by Mozilla, which there isn't yet.
 
 ### Safari on a Mac
 
