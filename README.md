@@ -80,6 +80,8 @@ To build the Chrome, Firefox and Safari zips into `dist`, run this in PowerShell
 tools\package.ps1
 ```
 
+It needs Windows 10 or 11 and nothing else: it uses the Windows PowerShell 5.1 and `tar` that come with Windows. It copies the files as they are. The only generated file is the Firefox `manifest.json`, which is `manifest.json` plus `tools/firefox.json`. If Windows blocks the script, run `powershell -ExecutionPolicy Bypass -File tools\package.ps1`.
+
 ## Disclaimer
 
 Not affiliated with or endorsed by Valve or Gamalytic. Steam is a trademark of Valve Corporation. The extension uses Steam store endpoints that Valve doesn't document, so a Steam update may break it.
