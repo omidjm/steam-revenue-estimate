@@ -1,6 +1,6 @@
 # Revenue Estimate for Steam
 
-A Chrome extension that shows a rough gross revenue estimate for games on Steam, worked out from each game's review count, price and release year. It needs no account or API key.
+A browser extension for Chrome, Firefox and Safari that shows a rough gross revenue estimate for games on Steam, worked out from each game's review count, price and release year. It needs no account or API key.
 
 ![Estimate panel on a game page](store/screenshot-1-game.png)
 
@@ -9,11 +9,33 @@ A Chrome extension that shows a rough gross revenue estimate for games on Steam,
 
 ## Install from source
 
-1. Download or clone this repository.
-2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and pick the folder.
+Download or clone this repository first. The same folder works in all three browsers.
 
-It also works in Edge and other Chromium browsers.
+### Chrome, Edge and other Chromium browsers
+
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and pick the folder.
+
+### Firefox (140 or later)
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on** and pick `manifest.json` in the folder.
+
+Passes Mozilla's checker, but not yet tried in Firefox itself. Firefox removes it when you quit. A permanent install needs a copy signed by Mozilla, which there isn't yet.
+
+### Safari on a Mac
+
+Not tested in Safari yet. These steps are for Safari 17 or later.
+
+1. In Safari's settings, open **Advanced** and tick **Show features for web developers**.
+2. Open the **Developer** tab, tick **Allow unsigned extensions**, then click **Add Temporary Extension** and pick the folder.
+3. Turn it on in the **Extensions** tab, and allow it on `store.steampowered.com` if Safari asks.
+
+Safari removes it after 24 hours or when you quit. A permanent install, or one on iPhone or iPad, has to be packaged as an app with an Apple Developer account. On a Mac with Xcode, this makes the project:
+
+```sh
+xcrun safari-web-extension-packager /path/to/folder
+```
 
 ## How the estimate works
 
@@ -48,9 +70,11 @@ Nothing about you is collected. See [PRIVACY.md](PRIVACY.md).
 - `content.js`: the panel on game pages.
 - `lists.js`: the short estimates on pages that list games. It only looks up games on or near the screen.
 - `tools/make-icons.js`: draws the icons.
+- `tools/package.ps1`: builds a zip for each browser.
+- `tools/firefox.json`: manifest settings only Firefox needs.
 - `store/`: Chrome Web Store text and images.
 
-To build the zip for the Chrome Web Store, run this in PowerShell:
+To build the Chrome, Firefox and Safari zips into `dist`, run this in PowerShell:
 
 ```powershell
 tools\package.ps1
