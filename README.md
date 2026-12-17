@@ -2,7 +2,7 @@
 
 A browser extension for Chrome, Firefox and Safari that shows a rough gross revenue estimate for games on Steam, worked out from each game's review count, price and release year. It needs no account or API key.
 
-![Estimate panel on a game page](store/screenshot-1-game.png)
+![Estimate panel on the Stardew Valley page](store/screenshot-1-game.png)
 
 - **Game pages** get a panel with revenue, copies sold, review count and price.
 - **Search results, wishlists, publisher and developer pages** get a short "Est. $1.8M" per game. Hover over it for the range and details.
