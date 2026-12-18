@@ -70,8 +70,7 @@
     if (known.length) addDate("Public since (or earlier)", Math.min(...known),
       "The game's first Steam announcement, or its first release if that came sooner. " +
       "Steam doesn't say when the store page went up, so it may have been public before this.");
-    // Only worth a row when it isn't the release date Steam already shows.
-    if (playable && playable < game.released) addDate("First playable", playable,
+    if (playable) addDate("First playable", playable,
       "The first release on Steam, including early access.");
   }
 

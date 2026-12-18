@@ -4,7 +4,7 @@ A browser extension for Chrome, Firefox and Safari that shows a rough gross reve
 
 ![Estimate panel on the Stardew Valley page](store/screenshot-1-game.png)
 
-- **Game pages** get a panel with revenue, copies sold, review count and price. It also shows when the game was first public on Steam, and when it was first playable if it had early access.
+- **Game pages** get a panel with revenue, copies sold, review count and price. It also shows when the game was first public on Steam and when it was first playable, early access included.
 - **Search results, wishlists, publisher and developer pages** get a short "Est. $1.8M" per game. Hover over it for the range and details.
 
 ## Install from source
