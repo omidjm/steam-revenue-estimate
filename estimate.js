@@ -17,8 +17,9 @@ globalThis.Gmx = (() => {
   // -------------------------------------------------------------------------
 
   const API = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1";
+  const NEWS_API = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/";
   const BATCH = 50;
-  const CACHE_PREFIX = "game2:"; // change when the cached fields change
+  const CACHE_PREFIX = "game3:"; // change when the cached fields change
 
   const usd = (n) =>
     new Intl.NumberFormat("en-US", {
@@ -57,8 +58,9 @@ globalThis.Gmx = (() => {
   }
   pruneCache();
 
-  // Looks up games by app id. Returns { id: { reviews, price, released, free,
-  // soon } }, with price in US cents (before any sale) and released in unix
+  // Looks up games by app id. Returns { id: { reviews, price, released,
+  // playable, free, soon } }, with price in US cents (before any sale), and
+  // released and playable (the first release, early access included) in unix
   // seconds. Ids Steam doesn't know are missing from the result.
   async function getGames(ids) {
     const out = await cacheGet(ids);
@@ -97,11 +99,32 @@ globalThis.Gmx = (() => {
         reviews: item.reviews?.summary_filtered?.review_count ?? 0,
         price: Number(buy?.original_price_in_cents ?? buy?.final_price_in_cents ?? 0),
         released: item.release?.steam_release_date ?? null,
+        playable: item.release?.original_steam_release_date || item.release?.steam_release_date || null,
         free: !!item.is_free,
         soon: !!item.release?.is_coming_soon
       };
     }
     return out;
+  }
+
+  // Unix time of a game's first Steam announcement, or null if it has none.
+  // Steam doesn't say when a store page went up, but a game with an
+  // announcement was public by then.
+  async function getFirstPost(id) {
+    const key = "post:" + id;
+    try {
+      const entry = (await chrome.storage.local.get(key))[key];
+      if (isFresh(entry)) return entry.value;
+    } catch {}
+    const query = new URLSearchParams({
+      appid: id, count: 5000, maxlength: 1, feeds: "steam_community_announcements"
+    });
+    const res = await fetch(`${NEWS_API}?${query}`, { credentials: "omit" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const posts = (await res.json())?.appnews?.newsitems ?? [];
+    const value = posts.length ? Math.min(...posts.map((p) => p.date)) : null;
+    try { await chrome.storage.local.set({ [key]: { at: Date.now(), value } }); } catch {}
+    return value;
   }
 
   function copiesPerReview(year) {
@@ -138,5 +161,5 @@ globalThis.Gmx = (() => {
     };
   }
 
-  return { usd, num, full, getGames, estimate };
+  return { usd, num, full, getGames, getFirstPost, estimate };
 })();

@@ -4,7 +4,7 @@ A browser extension for Chrome, Firefox and Safari that shows a rough gross reve
 
 ![Estimate panel on the Stardew Valley page](store/screenshot-1-game.png)
 
-- **Game pages** get a panel with revenue, copies sold, review count and price.
+- **Game pages** get a panel with revenue, copies sold, review count and price. It also shows when the game was first public on Steam, and when it was first playable if it had early access.
 - **Search results, wishlists, publisher and developer pages** get a short "Est. $1.8M" per game. Hover over it for the range and details.
 
 ## Install from source
@@ -59,6 +59,10 @@ Copies per review for the years in between follow a straight line.
 **This is a rule of thumb, not sales data.** Expect it to be off by a factor of two or more for some games. The study is from 2021, so newer games are the least certain, and anything with fewer than 50 reviews is marked as very rough. Free and unreleased games get no estimate.
 
 The numbers are constants at the top of `estimate.js`.
+
+## First public date
+
+Steam doesn't say when a store page went up. "Public since (or earlier)" is the date of the game's first Steam announcement, or its first release if that came sooner. The page may have been public for a while before that.
 
 ## Privacy
 

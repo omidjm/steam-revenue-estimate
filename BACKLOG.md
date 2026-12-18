@@ -1,6 +1,6 @@
 # Backlog
 
-## Better estimates for new releases (planned as 1.1.0)
+## Better estimates for new releases
 
 **Problem:** estimates for games that just came out are probably too low. Reviews lag behind sales, and the 0.7 price share allows for discounts that haven't happened yet. Example: Defilade, two days after release on 17 December 2026, had 2,559 reviews at $19 and showed $1M while 13,143 people were playing.
 

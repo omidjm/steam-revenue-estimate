@@ -3,7 +3,7 @@
 (() => {
   const appId = /^\/app\/(\d+)/.exec(location.pathname)?.[1];
   if (!appId) return;
-  const { usd, num, full, getGames, estimate } = Gmx;
+  const { usd, num, full, getGames, getFirstPost, estimate } = Gmx;
 
   const body = el("div", "gmx-body");
   body.append(el("div", "gmx-muted", "Loading…"));
@@ -14,13 +14,20 @@
   link.title = "Compare with Gamalytic's estimate";
   const head = el("div", "gmx-head");
   head.append(el("span", "gmx-title", "Revenue estimate"), link);
+  const dates = el("dl", "gmx-rows");
   const panel = el("div", "gmx-panel");
   panel.append(head, body);
   mount();
 
-  getGames([appId]).then(
-    (games) => render(games[appId]),
-    (e) => body.replaceChildren(el("div", "gmx-muted", `Couldn't load Steam data (${e.message}).`))
+  const loaded = getGames([appId]).then((games) => {
+    render(games[appId]);
+    return games[appId];
+  });
+  loaded.catch((e) => body.replaceChildren(el("div", "gmx-muted", `Couldn't load Steam data (${e.message}).`)));
+  // The dates are an extra, so the panel just leaves them out if they fail.
+  Promise.all([loaded, getFirstPost(appId).catch(() => null)]).then(
+    ([game, post]) => renderDates(game, post),
+    () => {}
   );
 
   function mount() {
@@ -35,7 +42,7 @@
   function render(game) {
     const e = estimate(game);
     if (e.none) {
-      body.replaceChildren(el("div", "gmx-muted", e.none));
+      body.replaceChildren(el("div", "gmx-muted", e.none), dates);
       return;
     }
     const big = el("div", "gmx-revenue");
@@ -52,9 +59,28 @@
       ["US base price", "$" + e.base.toFixed(2)]
     ]) rows.append(el("dt", null, k), el("dd", null, v));
 
-    body.replaceChildren(big, rows);
+    body.replaceChildren(big, rows, dates);
     if (!e.reliable) body.append(el("div", "gmx-warn", "Few reviews, so this estimate is very rough."));
     body.append(el("div", "gmx-foot", e.formula));
+  }
+
+  function renderDates(game, post) {
+    const playable = game?.soon ? null : game?.playable;
+    const known = [post, playable].filter(Boolean);
+    if (known.length) addDate("Public since (or earlier)", Math.min(...known),
+      "The game's first Steam announcement, or its first release if that came sooner. " +
+      "Steam doesn't say when the store page went up, so it may have been public before this.");
+    // Only worth a row when it isn't the release date Steam already shows.
+    if (playable && playable < game.released) addDate("First playable", playable,
+      "The first release on Steam, including early access.");
+  }
+
+  function addDate(label, time, title) {
+    const text = new Date(time * 1000).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+    const value = el("dd", null, text);
+    const name = el("dt", null, label);
+    name.title = value.title = title;
+    dates.append(name, value);
   }
 
   function el(tag, cls, text) {
