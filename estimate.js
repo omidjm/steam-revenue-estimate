@@ -4,27 +4,28 @@ globalThis.Gmx = (() => {
   // --- Tuning --------------------------------------------------------------
   // Copies sold per review for games first released in 2020 or later. Buyers
   // take time to leave reviews, and well-loved games get more reviews per
-  // sale, so each of their reviews stands for fewer copies. So do the reviews
-  // of dearer games, an effect that builds up over the first AGE_MAX_DAYS:
+  // sale, so each of their reviews stands for fewer copies. The same goes for
+  // small games, whose few buyers are often fans, and for dearer games, an
+  // effect that builds up over the first AGE_MAX_DAYS:
   //   BASE × (days since release + 2) ^ AGE_POWER × e ^ (LOVED × points above LOVED_FROM)
-  //     × (price ÷ PRICEY_FROM) ^ PRICEY
-  // Fitted to sales that developers announced in their own Steam posts. See
-  // tools/announced-sales.csv, and run tools/fit-formula.js after adding to it.
-  const BASE = 180;
-  const AGE_POWER = -0.219;
+  //     × (price ÷ PRICEY_FROM) ^ PRICEY × (reviews ÷ SIZE_AT) ^ SIZE
+  // Fitted to sales that developers reported themselves. See the CSV files in
+  // tools, and run tools/fit-formula.js after adding to them.
+  const BASE = 184;
+  const AGE_POWER = -0.292;
   const AGE_MAX_DAYS = 60;
-  const LOVED = -0.121;
-  const LOVED_FROM = 90; // percent positive
-  const PRICEY = -0.929;
+  const LOVED = -0.049;
+  const LOVED_FROM = 80; // percent positive
+  const PRICEY = -0.857;
   const PRICEY_FROM = 20; // US dollars
   const PRICEY_TO = 60;
-  const LEAST = 20; // never fewer than this, the low end of the 2021 study
-  // Developers mostly announce successes, so that fit says little about small
-  // games. They use the 2021 study's typical figure (linked below) up to the
-  // first review count, and blend into the fit by the second.
-  const SMALL = { copies: 30, from: 50, to: 200 };
-  // About 80% of the announced figures fall between these multiples.
-  const RANGE = { low: 0.53, high: 2.43 };
+  const SIZE = 0.144;
+  const SIZE_FROM = 10; // reviews
+  const SIZE_AT = 200;
+  const SIZE_TO = 5000;
+  const LEAST = 15; // never fewer copies per review than this
+  // About 80% of the reported figures fall between these multiples.
+  const RANGE = { low: 0.41, high: 2.16 };
   // Older games, as [release year, copies per review], with straight lines
   // between them and on to the 2020 figure above. From Video Game Insights'
   // 2021 study: https://www.gamedeveloper.com/business/how-to-estimate-steam-video-game-sales-in-2021-
@@ -153,13 +154,10 @@ globalThis.Gmx = (() => {
   }
 
   function copiesPerReview(game, days) {
-    const recent = (days) => {
-      const fitted = Math.max(LEAST, BASE * (Math.min(days, AGE_MAX_DAYS) + 2) ** AGE_POWER *
-        Math.exp(LOVED * Math.max(0, (game.score ?? 0) - LOVED_FROM)) *
-        Math.max(1, Math.min(game.price / 100, PRICEY_TO) / PRICEY_FROM) ** (PRICEY * Math.min(1, days / AGE_MAX_DAYS)));
-      const k = Math.log(game.reviews / SMALL.from) / Math.log(SMALL.to / SMALL.from);
-      return SMALL.copies * (fitted / SMALL.copies) ** Math.min(1, Math.max(0, k));
-    };
+    const recent = (days) => Math.max(LEAST, BASE * (Math.min(days, AGE_MAX_DAYS) + 2) ** AGE_POWER *
+      Math.exp(LOVED * Math.max(0, (game.score ?? 0) - LOVED_FROM)) *
+      Math.max(1, Math.min(game.price / 100, PRICEY_TO) / PRICEY_FROM) ** (PRICEY * Math.min(1, days / AGE_MAX_DAYS)) *
+      (Math.min(Math.max(game.reviews, SIZE_FROM), SIZE_TO) / SIZE_AT) ** SIZE);
     const year = new Date(game.playable * 1000).getUTCFullYear();
     if (year >= 2020) return recent(days);
     const t = [...OLDER, [2020, recent(AGE_MAX_DAYS)]];

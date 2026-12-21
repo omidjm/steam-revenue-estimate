@@ -1,8 +1,9 @@
-// Fits the copies-per-review constants in estimate.js to announced-sales.csv,
-// and tests them on games left out of the fit. Run: node tools/fit-formula.js
+// Fits the copies-per-review constants in estimate.js to announced-sales.csv
+// and small-game-sales.csv, and tests them on games left out of the fit. Run: node tools/fit-formula.js
 const fs = require("fs");
 const path = require("path");
-const AGE_MAX_DAYS = 60, LOVED_FROM = 90, PRICEY_FROM = 20, PRICEY_TO = 60, LEAST = 20;
+const AGE_MAX_DAYS = 60, LOVED_FROM = 80, PRICEY_FROM = 20, PRICEY_TO = 60, LEAST = 15;
+const SIZE_FROM = 10, SIZE_AT = 200, SIZE_TO = 5000;
 const RIDGE = 0.3; // keeps effects modest where there's little data
 
 const read = (file) => fs.readFileSync(path.join(__dirname, file), "utf8").trim().split(/\r?\n/).slice(1).map((line) => {
@@ -11,11 +12,12 @@ const read = (file) => fs.readFileSync(path.join(__dirname, file), "utf8").trim(
     id, y: Math.log(copies / reviews),
     x: [
       1, Math.log(Math.min(+days, AGE_MAX_DAYS) + 2), Math.max(0, score - LOVED_FROM),
-      Math.min(1, days / AGE_MAX_DAYS) * Math.max(0, Math.log(Math.min(price, PRICEY_TO) / PRICEY_FROM))
+      Math.min(1, days / AGE_MAX_DAYS) * Math.max(0, Math.log(Math.min(price, PRICEY_TO) / PRICEY_FROM)),
+      Math.log(Math.min(Math.max(reviews, SIZE_FROM), SIZE_TO) / SIZE_AT)
     ]
   };
 });
-const rows = read("announced-sales.csv");
+const rows = [...read("announced-sales.csv"), ...read("small-game-sales.csv")];
 // Each game counts once, however many times it announced.
 for (const r of rows) r.w = 1 / rows.filter((o) => o.id === r.id).length;
 
@@ -43,7 +45,7 @@ const errors = rows.map((r) => [r.y - predict(fit(rows.filter((o) => o.id !== r.
 const middle = quantile(errors, 0.5);
 const c = fit(rows);
 console.log(rows.length, "announcements,", new Set(rows.map((r) => r.id)).size, "games");
-console.log("BASE", (Math.exp(c[0]) * middle).toFixed(0), " AGE_POWER", c[1].toFixed(3), " LOVED", c[2].toFixed(3), " PRICEY", c[3].toFixed(3));
+console.log("BASE", (Math.exp(c[0]) * middle).toFixed(0), " AGE_POWER", c[1].toFixed(3), " LOVED", c[2].toFixed(3), " PRICEY", c[3].toFixed(3), " SIZE", c[4].toFixed(3));
 console.log("RANGE low", (quantile(errors, 0.1) / middle).toFixed(2), " high", (quantile(errors, 0.9) / middle).toFixed(2));
 const centred = errors.map(([e, w]) => [e - Math.log(middle), w]);
 const within = centred.filter(([e]) => Math.abs(e) <= Math.log(2)).reduce((s, e) => s + e[1], 0) / centred.reduce((s, e) => s + e[1], 0);
