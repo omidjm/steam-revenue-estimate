@@ -5,6 +5,7 @@ A browser extension for Chrome, Firefox and Safari that shows a rough gross reve
 ![Estimate panel on the Stardew Valley page](store/screenshot-1-game.png)
 
 - **Game pages** get a panel with revenue, copies sold, review count and price. It also shows when the game was first public on Steam and when it was first playable, early access included.
+- **Pages of unreleased games** show the number of followers and a rough wishlist estimate instead.
 - **Search results, wishlists, publisher and developer pages** get a short "Est. $1.8M" per game. Hover over it for the range and details.
 
 ## Install from source
@@ -75,9 +76,13 @@ Some games get far more reviews per sale than others, and nothing about the revi
 
 ### How accurate it is
 
-**This is a rule of thumb, not sales data.** With reviews alone, when each game was predicted without using its own figures, half were within about 1.5 times the reported number and 70% within 2 times. The low and high figures cover about 80% of them. The data still leans towards successful games, and few of the games in it are older than two years. Anything with fewer than 50 reviews is marked as very rough. Free and unreleased games get no estimate.
+**This is a rule of thumb, not sales data.** With reviews alone, when each game was predicted without using its own figures, half were within about 1.5 times the reported number and 70% within 2 times. The low and high figures cover about 80% of them. The data still leans towards successful games, and few of the games in it are older than two years. Anything with fewer than 50 reviews is marked as very rough. Free and unreleased games get no revenue estimate.
 
 The numbers are constants at the top of `estimate.js`. To re-tune them, add rows to the CSV files and run `node tools/fit-formula.js`.
+
+## Wishlists for unreleased games
+
+Steam doesn't publish wishlist numbers, but it does show how many people follow a game. The estimate is followers × 12, with a range of 7 to 20 times. Those are the middle figure and the range most games fell in, from [GameDiscoverCo's June 2023 survey](https://newsletter.gamediscover.co/p/why-your-steam-follower-to-wishlist) of the developers of more than 125 games. It's rougher than the revenue estimate: the ratio varies by genre, showcases and Steam festivals can push it up, and it may have changed since. Below 100 followers it's marked as very rough.
 
 ## First public date
 
@@ -91,7 +96,7 @@ Nothing about you is collected. See [PRIVACY.md](PRIVACY.md).
 
 - `estimate.js`: the formula, the request to Steam and a 24-hour cache.
 - `background.js`: gets past player counts from Steam Charts, for game pages.
-- `content.js`: the panel on game pages.
+- `content.js`: the panel on game pages, released or not.
 - `lists.js`: the short estimates on pages that list games. It only looks up games on or near the screen.
 - `tools/announced-sales.csv`, `tools/small-game-sales.csv`, `tools/all-platform-sales.csv`, `tools/hours-played.csv`, `tools/revenue-reports.csv` and `tools/fit-formula.js`: the sales figures behind the formula, and the script that fits it.
 - `tools/make-icons.js`: draws the icons.

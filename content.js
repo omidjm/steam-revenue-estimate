@@ -1,9 +1,10 @@
-// Adds a gross revenue estimate panel to a Steam store game page.
+// Adds an estimate panel to a Steam store game page: gross revenue, or
+// followers and wishlists if the game isn't released yet.
 // The formula and data fetching live in estimate.js.
 (() => {
   const appId = /^\/app\/(\d+)/.exec(location.pathname)?.[1];
   if (!appId) return;
-  const { usd, num, full, getGames, getFirstPost, getDetails, estimate } = Gmx;
+  const { usd, num, rough, full, getGames, getFirstPost, getDetails, getFollowers, estimate, estimateWishlists } = Gmx;
 
   const body = el("div", "gmx-body");
   body.append(el("div", "gmx-muted", "Loading…"));
@@ -13,7 +14,8 @@
   link.rel = "noopener";
   link.title = "Compare with Gamalytic's estimate";
   const head = el("div", "gmx-head");
-  head.append(el("span", "gmx-title", "Revenue estimate"), link);
+  const title = el("span", "gmx-title", "Revenue estimate");
+  head.append(title, link);
   const dates = el("dl", "gmx-rows");
   const panel = el("div", "gmx-panel");
   panel.append(head, body);
@@ -21,6 +23,12 @@
 
   const loaded = getGames([appId]).then((games) => {
     const game = games[appId];
+    if (game?.soon) {
+      title.textContent = "Wishlist estimate";
+      getFollowers(appId).then(renderUnreleased, () =>
+        body.replaceChildren(el("div", "gmx-muted", "Not released yet. Couldn't load its followers. Reload to try again."), dates));
+      return game;
+    }
     // The estimate goes by reviews alone until the page's extra details are in, which
     // can take several seconds.
     render(game, null, "Checking hours played…");
@@ -81,6 +89,25 @@
       note.append(source, ".");
       body.append(note);
     }
+  }
+
+  function renderUnreleased(followers) {
+    if (followers == null) {
+      body.replaceChildren(el("div", "gmx-muted", "Not released yet, and Steam has no follower count for it."), dates);
+      return;
+    }
+    const w = estimateWishlists(followers);
+    const big = el("div", "gmx-revenue");
+    big.append(
+      el("span", "gmx-label", "Est. wishlists"),
+      el("span", "gmx-value", rough(w.mid)),
+      el("span", "gmx-range", `${rough(w.low)} – ${rough(w.high)}`)
+    );
+    const rows = el("dl", "gmx-rows");
+    rows.append(el("dt", null, "Followers"), el("dd", null, full(followers)));
+    body.replaceChildren(big, rows, dates);
+    if (!w.reliable) body.append(el("div", "gmx-warn", "Few followers, so this estimate is very rough."));
+    body.append(el("div", "gmx-foot", w.formula));
   }
 
   function renderDates(game, post) {

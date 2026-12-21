@@ -13,13 +13,14 @@ Text and answers to paste into the [developer dashboard](https://chrome.google.c
 > See a rough gross revenue estimate for games while you browse Steam.
 >
 > • Game pages: a panel with estimated revenue, copies sold, review count and price
+> • Unreleased games: the number of followers and a rough wishlist estimate
 > • Search results, wishlists, publisher and developer pages: a short estimate next to each game
 > • Hover over any estimate for its low–high range
 >
 > No account or API key needed, and nothing about you is collected.
 >
 > HOW IT WORKS
-> Copies sold are estimated from a game's Steam-purchase reviews, rating and age, then multiplied by its US price with an allowance for sales and regional pricing. This is a rule of thumb, not sales data, and can be well off for individual games. Free and unreleased games get no estimate.
+> Copies sold are estimated from a game's Steam-purchase reviews, rating and age, then multiplied by its US price with an allowance for sales and regional pricing. This is a rule of thumb, not sales data, and can be well off for individual games. Free and unreleased games get no revenue estimate.
 >
 > Not affiliated with or endorsed by Valve. Steam is a trademark of Valve Corporation.
 

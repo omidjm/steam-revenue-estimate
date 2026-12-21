@@ -67,6 +67,13 @@ globalThis.Gmx = (() => {
     "latam", "vietnamese", "thai", "indonesian", "polish"]);
   // Below this many reviews the estimate is flagged as unreliable.
   const MIN_RELIABLE_REVIEWS = 50;
+  // Wishlists per follower for unreleased games: the middle figure, and the
+  // range most games fell in, from GameDiscoverCo's June 2023 survey of the
+  // developers of 125+ games:
+  // https://newsletter.gamediscover.co/p/why-your-steam-follower-to-wishlist
+  const WISHLISTS = { low: 7, mid: 12, high: 20 };
+  // Below this many followers the wishlist estimate is flagged as unreliable.
+  const MIN_RELIABLE_FOLLOWERS = 100;
   // How long fetched game data is reused.
   const CACHE_HOURS = 24;
   // -------------------------------------------------------------------------
@@ -82,6 +89,9 @@ globalThis.Gmx = (() => {
     }).format(n);
   const num = (n) =>
     new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  // Two digits at most, for figures too rough to deserve more.
+  const rough = (n) =>
+    new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 2 }).format(n);
   const full = (n) => new Intl.NumberFormat("en-US").format(n);
 
   const isFresh = (entry) => entry && Date.now() - entry.at < CACHE_HOURS * 3600e3;
@@ -181,6 +191,34 @@ globalThis.Gmx = (() => {
     const value = posts.length ? Math.min(...posts.map((p) => p.date)) : null;
     try { await chrome.storage.local.set({ [key]: { at: Date.now(), value } }); } catch {}
     return value;
+  }
+
+  // How many people follow a game on Steam, or null if Steam has no community
+  // group for it. Followers are the members of that group.
+  async function getFollowers(id) {
+    const key = "followers:" + id;
+    try {
+      const entry = (await chrome.storage.local.get(key))[key];
+      if (isFresh(entry)) return entry.value;
+    } catch {}
+    const res = await fetch(`https://steamcommunity.com/ogg/${id}/ajaxgetvanityandclanid/`, {
+      credentials: "omit", signal: AbortSignal.timeout(DETAILS_WAIT)
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const value = (await res.json())?.member_count ?? null;
+    try { await chrome.storage.local.set({ [key]: { at: Date.now(), value } }); } catch {}
+    return value;
+  }
+
+  function estimateWishlists(followers) {
+    return {
+      low: followers * WISHLISTS.low,
+      mid: followers * WISHLISTS.mid,
+      high: followers * WISHLISTS.high,
+      reliable: followers >= MIN_RELIABLE_FOLLOWERS,
+      formula: `Followers × ${WISHLISTS.mid}, the middle figure in a 2023 survey of developers. Most games were between ${WISHLISTS.low} and ${WISHLISTS.high}. Steam doesn't publish wishlist numbers.`
+    };
   }
 
   const isOlder = (game) => new Date(game.playable * 1000).getUTCFullYear() < 2020;
@@ -310,5 +348,5 @@ globalThis.Gmx = (() => {
     };
   }
 
-  return { usd, num, full, getGames, getFirstPost, getDetails, estimate };
+  return { usd, num, rough, full, getGames, getFirstPost, getDetails, getFollowers, estimate, estimateWishlists };
 })();
