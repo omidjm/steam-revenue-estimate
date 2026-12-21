@@ -4,29 +4,36 @@ globalThis.Gmx = (() => {
   // --- Tuning --------------------------------------------------------------
   // Copies sold per review for games first released in 2020 or later. Buyers
   // take time to leave reviews, and well-loved games get more reviews per
-  // sale, so each of their reviews stands for fewer copies:
+  // sale, so each of their reviews stands for fewer copies. So do the reviews
+  // of dearer games, an effect that builds up over the first AGE_MAX_DAYS:
   //   BASE × (days since release + 2) ^ AGE_POWER × e ^ (LOVED × points above LOVED_FROM)
+  //     × (price ÷ PRICEY_FROM) ^ PRICEY
   // Fitted to sales that developers announced in their own Steam posts. See
   // tools/announced-sales.csv, and run tools/fit-formula.js after adding to it.
-  const BASE = 178;
-  const AGE_POWER = -0.268;
+  const BASE = 180;
+  const AGE_POWER = -0.219;
   const AGE_MAX_DAYS = 60;
-  const LOVED = -0.101;
+  const LOVED = -0.121;
   const LOVED_FROM = 90; // percent positive
+  const PRICEY = -0.929;
+  const PRICEY_FROM = 20; // US dollars
+  const PRICEY_TO = 60;
+  const LEAST = 20; // never fewer than this, the low end of the 2021 study
   // Developers mostly announce successes, so that fit says little about small
   // games. They use the 2021 study's typical figure (linked below) up to the
   // first review count, and blend into the fit by the second.
   const SMALL = { copies: 30, from: 50, to: 200 };
   // About 80% of the announced figures fall between these multiples.
-  const RANGE = { low: 0.52, high: 2.42 };
+  const RANGE = { low: 0.53, high: 2.43 };
   // Older games, as [release year, copies per review], with straight lines
   // between them and on to the 2020 figure above. From Video Game Insights'
   // 2021 study: https://www.gamedeveloper.com/business/how-to-estimate-steam-video-game-sales-in-2021-
   const OLDER = [[2013, 80], [2014, 70]];
   // Share of the US base price the average copy earned, after sales, refunds
-  // and cheaper regional prices: the first figure for the first month, sliding
-  // to the second by the end of the first year. Assumptions, not measurements.
-  const PRICE_SHARE = { launch: 0.85, later: 0.7 };
+  // and cheaper regional prices, as [days since release, share] points with
+  // straight lines between them. Older games sell mostly on discount. These
+  // are assumptions, not measurements.
+  const PRICE_SHARE = [[30, 0.85], [365, 0.7], [4 * 365, 0.5]];
   // Below this many reviews the estimate is flagged as unreliable.
   const MIN_RELIABLE_REVIEWS = 50;
   // How long fetched game data is reused.
@@ -147,8 +154,9 @@ globalThis.Gmx = (() => {
 
   function copiesPerReview(game, days) {
     const recent = (days) => {
-      const fitted = BASE * (Math.min(days, AGE_MAX_DAYS) + 2) ** AGE_POWER *
-        Math.exp(LOVED * Math.max(0, (game.score ?? 0) - LOVED_FROM));
+      const fitted = Math.max(LEAST, BASE * (Math.min(days, AGE_MAX_DAYS) + 2) ** AGE_POWER *
+        Math.exp(LOVED * Math.max(0, (game.score ?? 0) - LOVED_FROM)) *
+        Math.max(1, Math.min(game.price / 100, PRICEY_TO) / PRICEY_FROM) ** (PRICEY * Math.min(1, days / AGE_MAX_DAYS)));
       const k = Math.log(game.reviews / SMALL.from) / Math.log(SMALL.to / SMALL.from);
       return SMALL.copies * (fitted / SMALL.copies) ** Math.min(1, Math.max(0, k));
     };
@@ -162,8 +170,12 @@ globalThis.Gmx = (() => {
   }
 
   function priceShare(days) {
-    const k = Math.min(1, Math.max(0, (days - 30) / (365 - 30)));
-    return PRICE_SHARE.launch + k * (PRICE_SHARE.later - PRICE_SHARE.launch);
+    const t = PRICE_SHARE;
+    if (days <= t[0][0]) return t[0][1];
+    const i = t.findIndex(([d]) => days <= d);
+    if (i < 0) return t[t.length - 1][1];
+    const k = (days - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
+    return t[i - 1][1] + k * (t[i][1] - t[i - 1][1]);
   }
 
   // Returns the estimate, or { none: reason } when there can't be one.
@@ -185,7 +197,7 @@ globalThis.Gmx = (() => {
       copies: scale(game.reviews * per),
       revenue: scale(game.reviews * per * base * share),
       reliable: game.reviews >= MIN_RELIABLE_REVIEWS,
-      formula: `Reviews × ${Math.round(per)} (for its size, age and rating) × price × ${share.toFixed(2)}. A rule of thumb, not sales data.`
+      formula: `Reviews × ${Math.round(per)} (for its size, age, rating and price) × price × ${share.toFixed(2)}. A rule of thumb, not sales data.`
     };
   }
 

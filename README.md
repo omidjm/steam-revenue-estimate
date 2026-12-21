@@ -46,20 +46,22 @@ copies sold   ≈ reviews from Steam purchases × copies per review
 gross revenue ≈ copies sold × US base price × price share
 ```
 
-**Copies per review** depends on how long the game has been out and how well it's rated. Buyers take time to leave reviews, and well-loved games get more reviews per sale.
+**Copies per review** depends on how long the game has been out, how well it's rated and what it costs. Buyers take time to leave reviews, and well-loved games get more reviews per sale.
 
 | Out for | 90% positive or less | 95% positive | 98% positive |
 |---|---|---|---|
-| 1 day | 133 | 80 | 59 |
-| 7 days | 99 | 60 | 44 |
-| 30 days | 70 | 42 | 31 |
-| 60 days or more | 59 | 36 | 26 |
+| 1 day | 142 | 77 | 54 |
+| 7 days | 111 | 61 | 42 |
+| 30 days | 84 | 46 | 32 |
+| 60 days or more | 73 | 40 | 28 |
 
-- These figures are fitted to 62 games whose developers announced their sales in their own Steam posts, compared with the game's review count that day. The data is in `tools/announced-sales.csv`.
+Games over $20 get fewer: after 60 days, a $30 game uses 69% of these figures, a $40 game 53% and a $60 game 36%. The figure never goes below 20.
+
+- These figures are fitted to 62 games whose developers announced their sales in their own Steam posts, compared with the game's review count that day. The data is in `tools/announced-sales.csv`. They're also checked against totals that include consoles, in `tools/all-platform-sales.csv`, which Steam sales alone shouldn't exceed.
 - Games with 50 reviews or fewer use 30 instead, moving to the table's figures by 200 reviews. Developers mostly announce successes, so that data says little about small games, and 30 is the typical figure in the 2021 study below.
 - Games first released before 2020 use older figures instead: 80 for 2013 and earlier and 70 for 2014, then a straight line down to the table's bottom row. Those come from [Video Game Insights' 2021 study](https://www.gamedeveloper.com/business/how-to-estimate-steam-video-game-sales-in-2021-).
 - **Reviews** leave out players who activated a key bought elsewhere, because those sales earned no Steam revenue.
-- **Price share** allows for sales, refunds and cheaper regional prices. It's 0.85 for the first month, falling to 0.7 by the end of the first year. These are assumptions, not measured figures.
+- **Price share** allows for sales, refunds and cheaper regional prices. It's 0.85 for the first month, falling to 0.7 by the end of the first year and 0.5 by the end of the fourth, as older games sell mostly on discount. These are assumptions, not measured figures.
 
 **This is a rule of thumb, not sales data.** When each game was predicted without using its own figures, half were within about 1.5 times the announced number and three quarters within 2 times. The low and high figures cover about 80% of them. Developers mostly announce good news, so the data leans towards successful games, and few of the games in it are older than two years. Anything with fewer than 50 reviews is marked as very rough. Free and unreleased games get no estimate.
 
@@ -78,7 +80,7 @@ Nothing about you is collected. See [PRIVACY.md](PRIVACY.md).
 - `estimate.js`: the formula, the request to Steam and a 24-hour cache.
 - `content.js`: the panel on game pages.
 - `lists.js`: the short estimates on pages that list games. It only looks up games on or near the screen.
-- `tools/announced-sales.csv` and `tools/fit-formula.js`: the sales figures behind the formula, and the script that fits it.
+- `tools/announced-sales.csv`, `tools/all-platform-sales.csv` and `tools/fit-formula.js`: the sales figures behind the formula, and the script that fits it.
 - `tools/make-icons.js`: draws the icons.
 - `tools/package.ps1`: builds a zip for each browser.
 - `tools/firefox.json`: manifest settings only Firefox needs.
