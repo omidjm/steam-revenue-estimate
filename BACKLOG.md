@@ -11,7 +11,3 @@ The formula now allows for a game's age and rating, which fixed most of the shor
 ## More data for older games
 
 Few games in `tools/announced-sales.csv` were announced more than two years after release, so estimates for those are the least certain.
-
-## After Mozilla approves the Firefox version
-
-- Point the README and the v1.0.1 release notes to the Mozilla page instead of the temporary install.

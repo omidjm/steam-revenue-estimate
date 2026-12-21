@@ -18,10 +18,12 @@ Download or clone this repository first. The same folder works in all three brow
 
 ### Firefox (140 or later)
 
-1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on** and pick `manifest.json` in the folder.
+Install it from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/revenue-estimate-for-steam/). It stays installed and updates itself, but can be a version behind this repository.
 
-Tested in Firefox 162 on Windows. Firefox removes it when you quit. A permanent install needs a copy signed by Mozilla, which there isn't yet.
+To try the code here instead:
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on** and pick `manifest.json` in the folder. Firefox removes it when you quit.
 
 ### Safari on a Mac
 
