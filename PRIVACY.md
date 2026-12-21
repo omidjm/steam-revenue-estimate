@@ -6,7 +6,7 @@ The extension collects no personal information. It has no analytics, ads, tracki
 
 **What it reads:** on Steam store game, search, wishlist, publisher and developer pages, it reads the id numbers of the games shown, so it knows which estimates to display.
 
-**What it sends:** those id numbers go to Valve's own Steam service (`api.steampowered.com`) to look up each game's price, release dates and review count. On a game's own page, its id is also used to look up the date of its first Steam announcement. The requests don't include your Steam login or cookies. As with any web request, Valve can see your IP address. See [Valve's privacy policy](https://store.steampowered.com/privacy_agreement/).
+**What it sends:** those id numbers go to Valve's own Steam service (`api.steampowered.com`) to look up each game's price, release dates, review count and rating. On a game's own page, its id is also used to look up the date of its first Steam announcement. The requests don't include your Steam login or cookies. As with any web request, Valve can see your IP address. See [Valve's privacy policy](https://store.steampowered.com/privacy_agreement/).
 
 **What it stores:** the looked-up game data, with its id, is kept in your browser and reused for up to 24 hours. Entries past that are cleared the next time you open a supported Steam page. Removing the extension deletes all of it.
 

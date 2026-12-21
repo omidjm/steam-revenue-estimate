@@ -1,6 +1,6 @@
 # Revenue Estimate for Steam
 
-A browser extension for Chrome, Firefox and Safari that shows a rough gross revenue estimate for games on Steam, worked out from each game's review count, price and release year. It needs no account or API key.
+A browser extension for Chrome, Firefox and Safari that shows a rough gross revenue estimate for games on Steam, worked out from each game's review count, rating, price and age. It needs no account or API key.
 
 ![Estimate panel on the Stardew Valley page](store/screenshot-1-game.png)
 
@@ -41,24 +41,27 @@ xcrun safari-web-extension-packager /path/to/folder
 
 ```
 copies sold   ≈ reviews from Steam purchases × copies per review
-gross revenue ≈ copies sold × US base price × 0.7
+gross revenue ≈ copies sold × US base price × price share
 ```
 
-| Release year | Low | Typical | High |
+**Copies per review** depends on how long the game has been out and how well it's rated. Buyers take time to leave reviews, and well-loved games get more reviews per sale.
+
+| Out for | 90% positive or less | 95% positive | 98% positive |
 |---|---|---|---|
-| 2013 and earlier | 40 | 80 | 100 |
-| 2014 | 40 | 70 | 100 |
-| 2020 and later | 20 | 30 | 55 |
+| 1 day | 133 | 80 | 59 |
+| 7 days | 99 | 60 | 44 |
+| 30 days | 70 | 42 | 31 |
+| 60 days or more | 59 | 36 | 26 |
 
-Copies per review for the years in between follow a straight line.
-
-- **Copies per review** comes from [Video Game Insights' 2021 study](https://www.gamedeveloper.com/business/how-to-estimate-steam-video-game-sales-in-2021-) of over 10,000 games.
+- These figures are fitted to 62 games whose developers announced their sales in their own Steam posts, compared with the game's review count that day. The data is in `tools/announced-sales.csv`.
+- Games with 50 reviews or fewer use 30 instead, moving to the table's figures by 200 reviews. Developers mostly announce successes, so that data says little about small games, and 30 is the typical figure in the 2021 study below.
+- Games first released before 2020 use older figures instead: 80 for 2013 and earlier and 70 for 2014, then a straight line down to the table's bottom row. Those come from [Video Game Insights' 2021 study](https://www.gamedeveloper.com/business/how-to-estimate-steam-video-game-sales-in-2021-).
 - **Reviews** leave out players who activated a key bought elsewhere, because those sales earned no Steam revenue.
-- **0.7** allows for sales, refunds and cheaper regional prices. It's an assumption, not a measured figure.
+- **Price share** allows for sales, refunds and cheaper regional prices. It's 0.85 for the first month, falling to 0.7 by the end of the first year. These are assumptions, not measured figures.
 
-**This is a rule of thumb, not sales data.** Expect it to be off by a factor of two or more for some games. The study is from 2021, so newer games are the least certain, and anything with fewer than 50 reviews is marked as very rough. Free and unreleased games get no estimate.
+**This is a rule of thumb, not sales data.** When each game was predicted without using its own figures, half were within about 1.5 times the announced number and three quarters within 2 times. The low and high figures cover about 80% of them. Developers mostly announce good news, so the data leans towards successful games, and few of the games in it are older than two years. Anything with fewer than 50 reviews is marked as very rough. Free and unreleased games get no estimate.
 
-The numbers are constants at the top of `estimate.js`.
+The numbers are constants at the top of `estimate.js`. To re-tune them, add rows to the CSV and run `node tools/fit-formula.js`.
 
 ## First public date
 
@@ -73,6 +76,7 @@ Nothing about you is collected. See [PRIVACY.md](PRIVACY.md).
 - `estimate.js`: the formula, the request to Steam and a 24-hour cache.
 - `content.js`: the panel on game pages.
 - `lists.js`: the short estimates on pages that list games. It only looks up games on or near the screen.
+- `tools/announced-sales.csv` and `tools/fit-formula.js`: the sales figures behind the formula, and the script that fits it.
 - `tools/make-icons.js`: draws the icons.
 - `tools/package.ps1`: builds a zip for each browser.
 - `tools/firefox.json`: manifest settings only Firefox needs.

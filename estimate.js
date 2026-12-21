@@ -2,14 +2,31 @@
 // a small cache so revisits don't refetch.
 globalThis.Gmx = (() => {
   // --- Tuning --------------------------------------------------------------
-  // Copies sold per review, as [release year, low, typical, high] points with
-  // straight lines between them. Players of recent games review far more
-  // often. Figures from Video Game Insights' 2021 study of 10,000+ games:
-  // https://www.gamedeveloper.com/business/how-to-estimate-steam-video-game-sales-in-2021-
-  const COPIES_PER_REVIEW = [[2013, 40, 80, 100], [2014, 40, 70, 100], [2020, 20, 30, 55]];
+  // Copies sold per review for games first released in 2020 or later. Buyers
+  // take time to leave reviews, and well-loved games get more reviews per
+  // sale, so each of their reviews stands for fewer copies:
+  //   BASE × (days since release + 2) ^ AGE_POWER × e ^ (LOVED × points above LOVED_FROM)
+  // Fitted to sales that developers announced in their own Steam posts. See
+  // tools/announced-sales.csv, and run tools/fit-formula.js after adding to it.
+  const BASE = 178;
+  const AGE_POWER = -0.268;
+  const AGE_MAX_DAYS = 60;
+  const LOVED = -0.101;
+  const LOVED_FROM = 90; // percent positive
+  // Developers mostly announce successes, so that fit says little about small
+  // games. They use the 2021 study's typical figure (linked below) up to the
+  // first review count, and blend into the fit by the second.
+  const SMALL = { copies: 30, from: 50, to: 200 };
+  // About 80% of the announced figures fall between these multiples.
+  const RANGE = { low: 0.52, high: 2.42 };
+  // Older games, as [release year, copies per review], with straight lines
+  // between them and on to the 2020 figure above. From Video Game Insights'
+  // 2021 study: https://www.gamedeveloper.com/business/how-to-estimate-steam-video-game-sales-in-2021-
+  const OLDER = [[2013, 80], [2014, 70]];
   // Share of the US base price the average copy earned, after sales, refunds
-  // and cheaper regional prices. This one is an assumption, not a measurement.
-  const PRICE_SHARE = 0.7;
+  // and cheaper regional prices: the first figure for the first month, sliding
+  // to the second by the end of the first year. Assumptions, not measurements.
+  const PRICE_SHARE = { launch: 0.85, later: 0.7 };
   // Below this many reviews the estimate is flagged as unreliable.
   const MIN_RELIABLE_REVIEWS = 50;
   // How long fetched game data is reused.
@@ -19,7 +36,7 @@ globalThis.Gmx = (() => {
   const API = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1";
   const NEWS_API = "https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/";
   const BATCH = 50;
-  const CACHE_PREFIX = "game3:"; // change when the cached fields change
+  const CACHE_PREFIX = "game4:"; // change when the cached fields change
 
   const usd = (n) =>
     new Intl.NumberFormat("en-US", {
@@ -58,7 +75,7 @@ globalThis.Gmx = (() => {
   }
   pruneCache();
 
-  // Looks up games by app id. Returns { id: { reviews, price, released,
+  // Looks up games by app id. Returns { id: { reviews, score, price, released,
   // playable, free, soon } }, with price in US cents (before any sale), and
   // released and playable (the first release, early access included) in unix
   // seconds. Ids Steam doesn't know are missing from the result.
@@ -97,6 +114,7 @@ globalThis.Gmx = (() => {
         // all languages. Players who activated a key bought elsewhere are
         // left out, since those sales earned no Steam revenue.
         reviews: item.reviews?.summary_filtered?.review_count ?? 0,
+        score: item.reviews?.summary_filtered?.percent_positive ?? null,
         price: Number(buy?.original_price_in_cents ?? buy?.final_price_in_cents ?? 0),
         released: item.release?.steam_release_date ?? null,
         playable: item.release?.original_steam_release_date || item.release?.steam_release_date || null,
@@ -127,16 +145,25 @@ globalThis.Gmx = (() => {
     return value;
   }
 
-  function copiesPerReview(year) {
-    const t = COPIES_PER_REVIEW;
-    const pick = ([, low, mid, high]) => ({ low, mid, high });
-    if (year <= t[0][0]) return pick(t[0]);
-    for (let i = 1; i < t.length; i++) {
-      if (year > t[i][0]) continue;
-      const k = (year - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
-      return pick(t[i].map((v, c) => t[i - 1][c] + k * (v - t[i - 1][c])));
-    }
-    return pick(t[t.length - 1]);
+  function copiesPerReview(game, days) {
+    const recent = (days) => {
+      const fitted = BASE * (Math.min(days, AGE_MAX_DAYS) + 2) ** AGE_POWER *
+        Math.exp(LOVED * Math.max(0, (game.score ?? 0) - LOVED_FROM));
+      const k = Math.log(game.reviews / SMALL.from) / Math.log(SMALL.to / SMALL.from);
+      return SMALL.copies * (fitted / SMALL.copies) ** Math.min(1, Math.max(0, k));
+    };
+    const year = new Date(game.playable * 1000).getUTCFullYear();
+    if (year >= 2020) return recent(days);
+    const t = [...OLDER, [2020, recent(AGE_MAX_DAYS)]];
+    if (year <= t[0][0]) return t[0][1];
+    const i = t.findIndex(([y]) => year <= y);
+    const k = (year - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
+    return t[i - 1][1] + k * (t[i][1] - t[i - 1][1]);
+  }
+
+  function priceShare(days) {
+    const k = Math.min(1, Math.max(0, (days - 30) / (365 - 30)));
+    return PRICE_SHARE.launch + k * (PRICE_SHARE.later - PRICE_SHARE.launch);
   }
 
   // Returns the estimate, or { none: reason } when there can't be one.
@@ -148,16 +175,17 @@ globalThis.Gmx = (() => {
     if (!game.released) return { none: "No release date on Steam." };
     if (!game.reviews) return { none: "No reviews from Steam purchases yet." };
 
-    const year = new Date(game.released * 1000).getUTCFullYear();
     const base = game.price / 100;
-    const per = copiesPerReview(year);
-    const scale = (by) => ({ low: per.low * by, mid: per.mid * by, high: per.high * by });
+    const days = Math.max(0, (Date.now() / 1000 - game.playable) / 86400);
+    const per = copiesPerReview(game, days);
+    const share = priceShare(days);
+    const scale = (mid) => ({ low: mid * RANGE.low, mid, high: mid * RANGE.high });
     return {
       base,
-      copies: scale(game.reviews),
-      revenue: scale(game.reviews * base * PRICE_SHARE),
+      copies: scale(game.reviews * per),
+      revenue: scale(game.reviews * per * base * share),
       reliable: game.reviews >= MIN_RELIABLE_REVIEWS,
-      formula: `Reviews × ${Math.round(per.mid)} (typical for ${year}) × price × ${PRICE_SHARE}. A rule of thumb, not sales data.`
+      formula: `Reviews × ${Math.round(per)} (for its size, age and rating) × price × ${share.toFixed(2)}. A rule of thumb, not sales data.`
     };
   }
 
