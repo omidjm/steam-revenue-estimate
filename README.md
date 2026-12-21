@@ -1,6 +1,6 @@
 # Revenue Estimate for Steam
 
-A browser extension for Chrome, Firefox and Safari that shows a rough gross revenue estimate for games on Steam, worked out from each game's review count, rating, price and age. It needs no account or API key.
+A browser extension for Chrome, Firefox and Safari that shows a rough gross revenue estimate for games on Steam, worked out from each game's review count, rating, price, age and past player counts. It needs no account or API key.
 
 ![Estimate panel on the Stardew Valley page](store/screenshot-1-game.png)
 
@@ -9,7 +9,7 @@ A browser extension for Chrome, Firefox and Safari that shows a rough gross reve
 
 ## Install from source
 
-Download or clone this repository first. The same folder works in all three browsers.
+Download or clone this repository first. The folder works as it is in Chrome and Safari. Firefox needs its own build, as below.
 
 ### Chrome, Edge and other Chromium browsers
 
@@ -23,7 +23,8 @@ Install it from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/reven
 To try the code here instead:
 
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on** and pick `manifest.json` in the folder. Firefox removes it when you quit.
+2. Get the Firefox build: run `tools\package.ps1` as described under [Files](#files), or unpack the Firefox zip from the [releases](https://github.com/omidjm/steam-revenue-estimate/releases).
+3. Click **Load Temporary Add-on** and pick `manifest.json` in `dist\firefox` or the unpacked folder. Firefox removes it when you quit.
 
 ### Safari on a Mac
 
@@ -60,9 +61,21 @@ gross revenue ≈ copies sold × US base price × price share
 - **Where they come from:** 110 games whose developers reported their own sales, compared with each game's review count that day. `tools/announced-sales.csv` has sales announced on Steam, mostly by successful games. `tools/small-game-sales.csv` has smaller games, mostly from postmortems and small milestones, with a link to each source. The formula is also checked against totals that include consoles, in `tools/all-platform-sales.csv`, which Steam sales alone shouldn't exceed.
 - Games first released before 2020 use older figures instead: 80 for 2013 and earlier and 70 for 2014, then a straight line down to the 60-day figure above. Those come from [Video Game Insights' 2021 study](https://www.gamedeveloper.com/business/how-to-estimate-steam-video-game-sales-in-2021-).
 - **Reviews** leave out players who activated a key bought elsewhere, because those sales earned no Steam revenue.
-- **Price share** allows for sales, refunds and cheaper regional prices. It's 0.85 for the first month, falling to 0.7 by the end of the first year and 0.5 by the end of the fourth, as older games sell mostly on discount. These are assumptions, not measured figures.
+- **Price share** allows for sales, refunds and cheaper regional prices. It's 0.79 for the first year, the middle figure from 14 games whose developers reported both copies and gross revenue (`tools/revenue-reports.csv`). Games cost less in some countries, so on game pages the share also depends on how many of up to 100 recent reviews are in Chinese, Russian, Turkish, Brazilian Portuguese and similar languages: 0.87 with none, 0.72 at 30% and 0.59 at 60%. On the same 14 games, each predicted without its own figures, that cut the average miss from 13% to 8%. After the first year the share falls towards 0.5 by the end of the fourth, as older games sell mostly on discount. That part is an assumption, as few developers report that late.
 
-**This is a rule of thumb, not sales data.** When each game was predicted without using its own figures, half were within about 1.5 times the reported number and 70% within 2 times. The low and high figures cover about 80% of them. The data still leans towards successful games, and few of the games in it are older than two years. Anything with fewer than 50 reviews is marked as very rough. Free and unreleased games get no estimate.
+### Hours played
+
+Some games get far more reviews per sale than others, and nothing about the reviews shows which. So on game pages there's a second check: how long everyone has played the game in total, divided by how long a typical reviewer has. Few hours for the number of reviews means fewer copies per review.
+
+- **Total hours** are average player counts from [Steam Charts](https://steamcharts.com/about), added up since release. **A typical reviewer's hours** are the middle figure of up to 100 recent reviews on Steam.
+- On 87 games with this data, each predicted without its own figures, it put 82% within 2 times the reported number, up from 77% with reviews alone. `tools/hours-played.csv` has the data.
+- It counts less from 20,000 reviews and not at all from 200,000, as big hits get replayed for years and came out too high.
+- With few people playing at a time, hours are mostly noise. Below 10 average players they can lower an estimate but not raise it, and they count in full from 40.
+- Very new games, games from before 2020 and games Steam Charts didn't follow from the start go by reviews alone, with a wider range. So do the short estimates on search results and other lists, which can differ from the game's own page for that reason.
+
+### How accurate it is
+
+**This is a rule of thumb, not sales data.** With reviews alone, when each game was predicted without using its own figures, half were within about 1.5 times the reported number and 70% within 2 times. The low and high figures cover about 80% of them. The data still leans towards successful games, and few of the games in it are older than two years. Anything with fewer than 50 reviews is marked as very rough. Free and unreleased games get no estimate.
 
 The numbers are constants at the top of `estimate.js`. To re-tune them, add rows to the CSV files and run `node tools/fit-formula.js`.
 
@@ -77,9 +90,10 @@ Nothing about you is collected. See [PRIVACY.md](PRIVACY.md).
 ## Files
 
 - `estimate.js`: the formula, the request to Steam and a 24-hour cache.
+- `background.js`: gets past player counts from Steam Charts, for game pages.
 - `content.js`: the panel on game pages.
 - `lists.js`: the short estimates on pages that list games. It only looks up games on or near the screen.
-- `tools/announced-sales.csv`, `tools/small-game-sales.csv`, `tools/all-platform-sales.csv` and `tools/fit-formula.js`: the sales figures behind the formula, and the script that fits it.
+- `tools/announced-sales.csv`, `tools/small-game-sales.csv`, `tools/all-platform-sales.csv`, `tools/hours-played.csv`, `tools/revenue-reports.csv` and `tools/fit-formula.js`: the sales figures behind the formula, and the script that fits it.
 - `tools/make-icons.js`: draws the icons.
 - `tools/package.ps1`: builds a zip for each browser.
 - `tools/firefox.json`: manifest settings only Firefox needs.
@@ -91,11 +105,11 @@ To build the Chrome, Firefox and Safari zips into `dist`, run this in PowerShell
 tools\package.ps1
 ```
 
-It needs Windows 10 or 11 and nothing else: it uses the Windows PowerShell 5.1 and `tar` that come with Windows. It copies the files as they are. The only generated file is the Firefox `manifest.json`, which is `manifest.json` plus `tools/firefox.json`. If Windows blocks the script, run `powershell -ExecutionPolicy Bypass -File tools\package.ps1`.
+It needs Windows 10 or 11 and nothing else: it uses the Windows PowerShell 5.1 and `tar` that come with Windows. It copies the files as they are. The only generated file is the Firefox `manifest.json`, which is `manifest.json` with the settings in `tools/firefox.json` added or replaced. If Windows blocks the script, run `powershell -ExecutionPolicy Bypass -File tools\package.ps1`.
 
 ## Disclaimer
 
-Not affiliated with or endorsed by Valve or Gamalytic. Steam is a trademark of Valve Corporation. The extension uses Steam store endpoints that Valve doesn't document, so a Steam update may break it.
+Not affiliated with or endorsed by Valve, Gamalytic or Steam Charts. Steam is a trademark of Valve Corporation. The extension uses Steam store endpoints that Valve doesn't document, so a Steam update may break it.
 
 ## Licence
 

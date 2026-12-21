@@ -3,7 +3,7 @@
 (() => {
   const appId = /^\/app\/(\d+)/.exec(location.pathname)?.[1];
   if (!appId) return;
-  const { usd, num, full, getGames, getFirstPost, estimate } = Gmx;
+  const { usd, num, full, getGames, getFirstPost, getDetails, estimate } = Gmx;
 
   const body = el("div", "gmx-body");
   body.append(el("div", "gmx-muted", "Loading…"));
@@ -20,8 +20,16 @@
   mount();
 
   const loaded = getGames([appId]).then((games) => {
-    render(games[appId]);
-    return games[appId];
+    const game = games[appId];
+    // The estimate goes by reviews alone until the page's extra details are in, which
+    // can take several seconds.
+    render(game, null, "Checking hours played…");
+    const failed = "Couldn't load the hours played, so this goes by reviews alone. Reload to try again.";
+    getDetails(appId, game).then(
+      (details) => render(game, details, details?.failed ? failed : null),
+      () => render(game, null, failed)
+    );
+    return game;
   });
   loaded.catch((e) => body.replaceChildren(el("div", "gmx-muted", `Couldn't load Steam data (${e.message}).`)));
   // The dates are an extra, so the panel just leaves them out if they fail.
@@ -39,8 +47,8 @@
     // Neither exists on age-check pages, where there's nothing to add to.
   }
 
-  function render(game) {
-    const e = estimate(game);
+  function render(game, details, note) {
+    const e = estimate(game, details);
     if (e.none) {
       body.replaceChildren(el("div", "gmx-muted", e.none), dates);
       return;
@@ -56,12 +64,23 @@
     for (const [k, v] of [
       ["Est. copies sold", `${whole(e.copies.mid)} (${whole(e.copies.low)}–${whole(e.copies.high)})`],
       ["Reviews (Steam purchases)", full(game.reviews)],
+      ...(e.played ? [["Hours played by everyone", whole(e.played.total)], ["Typical reviewer's hours", e.played.typical.toFixed(1)]] : []),
       ["US base price", "$" + e.base.toFixed(2)]
     ]) rows.append(el("dt", null, k), el("dd", null, v));
 
     body.replaceChildren(big, rows, dates);
     if (!e.reliable) body.append(el("div", "gmx-warn", "Few reviews, so this estimate is very rough."));
+    if (note) body.append(el("div", "gmx-foot", note));
     body.append(el("div", "gmx-foot", e.formula));
+    if (e.played) {
+      const source = el("a", "gmx-link", "Steam Charts");
+      source.href = "https://steamcharts.com/app/" + appId;
+      source.target = "_blank";
+      source.rel = "noopener";
+      const note = el("div", "gmx-foot", "Past player counts from ");
+      note.append(source, ".");
+      body.append(note);
+    }
   }
 
   function renderDates(game, post) {

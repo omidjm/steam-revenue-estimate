@@ -24,6 +24,27 @@ globalThis.Gmx = (() => {
   const SIZE_AT = 200;
   const SIZE_TO = 5000;
   const LEAST = 15; // never fewer copies per review than this
+  // The same, for when it's known how long the game has been played in total.
+  // That gives a second opinion on how many people own it, as it doesn't
+  // depend on how many of them leave reviews:
+  //   … × (hours played by everyone ÷ typical player's hours ÷ reviews ÷ PLAYED_AT) ^ PLAYED
+  const WITH_HOURS = {
+    BASE: 162, AGE_POWER: -0.318, LOVED: -0.032, PRICEY: -0.477, SIZE: 0.112, LEAST: 8,
+    PLAYED: 0.401, PLAYED_AT: 54.6, PLAYED_FROM: 7, PLAYED_TO: 400,
+    RANGE: { low: 0.51, high: 1.8 }
+  };
+  // Big hits get replayed for years, which made their estimates too high, and
+  // few of them have reported sales. So the hours count less and less from the
+  // first number of reviews here to the second, and not at all above that.
+  const HOURS_FADE = [20000, 200000];
+  // With only a few players at a time, hours are mostly noise and tend to make
+  // estimates too high. So they can only raise one in full from the second
+  // number of average players here, and not at all below the first.
+  const RAISE_FROM = [10, 40];
+  // Hours count only if player counts cover this much of the time since release.
+  const MIN_COVERAGE = 0.8;
+  const MIN_RECENT = 10; // recent reviews needed to go by their hours and languages
+  const DETAILS_WAIT = 20000; // milliseconds before giving up on hours and languages
   // About 80% of the reported figures fall between these multiples.
   const RANGE = { low: 0.41, high: 2.16 };
   // Older games, as [release year, copies per review], with straight lines
@@ -32,9 +53,18 @@ globalThis.Gmx = (() => {
   const OLDER = [[2013, 80], [2014, 70]];
   // Share of the US base price the average copy earned, after sales, refunds
   // and cheaper regional prices, as [days since release, share] points with
-  // straight lines between them. Older games sell mostly on discount. These
-  // are assumptions, not measurements.
-  const PRICE_SHARE = [[30, 0.85], [365, 0.7], [4 * 365, 0.5]];
+  // straight lines between them. The first is the middle figure from developers
+  // who reported both copies and gross revenue, in tools/revenue-reports.csv.
+  // The last is an assumption: older games sell mostly on discount.
+  const PRICE_SHARE = [[365, 0.79], [4 * 365, 0.5]];
+  // Games cost less in some countries, so copies sold there earn less. Reviews
+  // in those countries' languages show roughly how many that is. When they're
+  // known, the first-year share is this instead, and later ones change to match:
+  //   SHARE × e ^ (CHEAP × share of recent reviews in CHEAP_LANGUAGES)
+  const SHARE = 0.87;
+  const CHEAP = -0.62;
+  const CHEAP_LANGUAGES = new Set(["schinese", "russian", "turkish", "brazilian", "ukrainian",
+    "latam", "vietnamese", "thai", "indonesian", "polish"]);
   // Below this many reviews the estimate is flagged as unreliable.
   const MIN_RELIABLE_REVIEWS = 50;
   // How long fetched game data is reused.
@@ -153,13 +183,85 @@ globalThis.Gmx = (() => {
     return value;
   }
 
-  function copiesPerReview(game, days) {
-    const recent = (days) => Math.max(LEAST, BASE * (Math.min(days, AGE_MAX_DAYS) + 2) ** AGE_POWER *
-      Math.exp(LOVED * Math.max(0, (game.score ?? 0) - LOVED_FROM)) *
-      Math.max(1, Math.min(game.price / 100, PRICEY_TO) / PRICEY_FROM) ** (PRICEY * Math.min(1, days / AGE_MAX_DAYS)) *
-      (Math.min(Math.max(game.reviews, SIZE_FROM), SIZE_TO) / SIZE_AT) ** SIZE);
+  const isOlder = (game) => new Date(game.playable * 1000).getUTCFullYear() < 2020;
+
+  // What a game's own page adds to the estimate, or null if it wouldn't be used:
+  //   played: hours played by everyone since release, and by the typical
+  //     reviewer, as { total, typical }, or null if not known
+  //   cheap: share of recent reviews in CHEAP_LANGUAGES, or null if too few
+  //   failed: true if the player counts couldn't be loaded
+  // Throws if the reviews couldn't be loaded.
+  async function getDetails(id, game) {
+    if (!game?.reviews || !game.price || !game.playable || game.free || game.soon || isOlder(game) || game.reviews >= HOURS_FADE[1]) return null;
+    const key = "details:" + id;
+    try {
+      const entry = (await chrome.storage.local.get(key))[key];
+      if (isFresh(entry)) return entry.value;
+    } catch {}
+    const signal = AbortSignal.timeout(DETAILS_WAIT);
+    const late = new Promise((resolve, reject) => { signal.onabort = () => reject(signal.reason); });
+    const query = new URLSearchParams({
+      json: 1, filter: "recent", language: "all", num_per_page: 100, purchase_type: "steam"
+    });
+    const [counts, reviews] = await Promise.all([
+      Promise.race([chrome.runtime.sendMessage({ playersOf: id }), late]).catch(() => null),
+      fetch(`/ajaxappreviews/${id}?${query}`, { credentials: "omit", signal }).then((res) => res.json())
+    ]);
+    const recent = reviews?.reviews;
+    if (!Array.isArray(recent)) throw new Error("no recent reviews");
+    const failed = !Array.isArray(counts);
+    const total = failed ? null : totalHours(counts, game.playable * 1000, Date.now());
+    const hours = recent.map((r) => r.author.playtime_forever / 60).sort((a, b) => a - b);
+    const enough = recent.length >= MIN_RECENT;
+    const value = {
+      played: total && enough ? { total, typical: Math.max(0.2, hours[hours.length >> 1]) } : null,
+      cheap: enough ? recent.filter((r) => CHEAP_LANGUAGES.has(r.language)).length / recent.length : null,
+      failed
+    };
+    if (!failed) try { await chrome.storage.local.set({ [key]: { at: Date.now(), value } }); } catch {}
+    return value;
+  }
+
+  // Adds up [time, average players] points. Each lasts until the next one or
+  // the end of its month: older points are one per month, newer ones closer.
+  function totalHours(counts, from, to) {
+    let hours = 0, covered = 0;
+    counts.forEach(([time, players], i) => {
+      const day = new Date(time);
+      const monthEnd = Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 1);
+      const start = Math.max(time, from);
+      const end = Math.min(counts[i + 1]?.[0] ?? Infinity, monthEnd, to);
+      if (end <= start) return;
+      hours += players * (end - start) / 3600e3;
+      covered += end - start;
+    });
+    return covered >= MIN_COVERAGE * (to - from) ? hours : null;
+  }
+
+  function copiesPerReview(game, days, played) {
+    const byReviews = copiesPerReviewWith(game, days);
+    if (!played) return { per: byReviews, usedHours: false };
+    const byHours = copiesPerReviewWith(game, days, played);
+    let weight = 1 - position(game.reviews, HOURS_FADE);
+    if (byHours > byReviews) weight *= position(played.total / 24 / Math.max(days, 0.5), RAISE_FROM);
+    return { per: byHours ** weight * byReviews ** (1 - weight), usedHours: weight > 0 };
+  }
+
+  // How far n is from the first number to the second, on a log scale, as 0 to 1.
+  function position(n, [from, to]) {
+    return Math.min(1, Math.max(0, Math.log(n / from) / Math.log(to / from)));
+  }
+
+  function copiesPerReviewWith(game, days, played) {
+    const set = played ? WITH_HOURS : { BASE, AGE_POWER, LOVED, PRICEY, SIZE, LEAST };
+    const owners = played && played.total / played.typical / game.reviews;
+    const recent = (days) => Math.max(set.LEAST, set.BASE * (Math.min(days, AGE_MAX_DAYS) + 2) ** set.AGE_POWER *
+      Math.exp(set.LOVED * Math.max(0, (game.score ?? 0) - LOVED_FROM)) *
+      Math.max(1, Math.min(game.price / 100, PRICEY_TO) / PRICEY_FROM) ** (set.PRICEY * Math.min(1, days / AGE_MAX_DAYS)) *
+      (Math.min(Math.max(game.reviews, SIZE_FROM), SIZE_TO) / SIZE_AT) ** set.SIZE *
+      (played ? (Math.min(Math.max(owners, set.PLAYED_FROM), set.PLAYED_TO) / set.PLAYED_AT) ** set.PLAYED : 1));
+    if (!isOlder(game)) return recent(days);
     const year = new Date(game.playable * 1000).getUTCFullYear();
-    if (year >= 2020) return recent(days);
     const t = [...OLDER, [2020, recent(AGE_MAX_DAYS)]];
     if (year <= t[0][0]) return t[0][1];
     const i = t.findIndex(([y]) => year <= y);
@@ -167,7 +269,12 @@ globalThis.Gmx = (() => {
     return t[i - 1][1] + k * (t[i][1] - t[i - 1][1]);
   }
 
-  function priceShare(days) {
+  function priceShare(days, cheap) {
+    const share = priceShareByAge(days);
+    return cheap == null ? share : share * SHARE * Math.exp(CHEAP * cheap) / PRICE_SHARE[0][1];
+  }
+
+  function priceShareByAge(days) {
     const t = PRICE_SHARE;
     if (days <= t[0][0]) return t[0][1];
     const i = t.findIndex(([d]) => days <= d);
@@ -176,8 +283,10 @@ globalThis.Gmx = (() => {
     return t[i - 1][1] + k * (t[i][1] - t[i - 1][1]);
   }
 
-  // Returns the estimate, or { none: reason } when there can't be one.
-  function estimate(game) {
+  // Returns the estimate, or { none: reason } when there can't be one. details
+  // is what getDetails found, if anything.
+  function estimate(game, details) {
+    const { played, cheap } = details ?? {};
     if (!game) return { none: "Steam has no data for this item." };
     if (game.free) return { none: "Free to play. In-game purchases can't be estimated from reviews." };
     if (game.soon) return { none: "Not released yet." };
@@ -187,17 +296,19 @@ globalThis.Gmx = (() => {
 
     const base = game.price / 100;
     const days = Math.max(0, (Date.now() / 1000 - game.playable) / 86400);
-    const per = copiesPerReview(game, days);
-    const share = priceShare(days);
-    const scale = (mid) => ({ low: mid * RANGE.low, mid, high: mid * RANGE.high });
+    const { per, usedHours } = copiesPerReview(game, days, played);
+    const range = usedHours ? WITH_HOURS.RANGE : RANGE;
+    const share = priceShare(days, cheap);
+    const scale = (mid) => ({ low: mid * range.low, mid, high: mid * range.high });
     return {
       base,
       copies: scale(game.reviews * per),
       revenue: scale(game.reviews * per * base * share),
+      played: usedHours ? played : null,
       reliable: game.reviews >= MIN_RELIABLE_REVIEWS,
-      formula: `Reviews × ${Math.round(per)} (for its size, age, rating and price) × price × ${share.toFixed(2)}. A rule of thumb, not sales data.`
+      formula: `Reviews × ${Math.round(per)} (for its size, age, rating${usedHours ? ", price and hours played" : " and price"}) × price × ${share.toFixed(2)}. A rule of thumb, not sales data.`
     };
   }
 
-  return { usd, num, full, getGames, getFirstPost, estimate };
+  return { usd, num, full, getGames, getFirstPost, getDetails, estimate };
 })();

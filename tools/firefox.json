@@ -1,4 +1,5 @@
 {
+  "background": { "scripts": ["background.js"] },
   "browser_specific_settings": {
     "gecko": {
       "id": "revenue-estimate-for-steam@omidjm.github.io",
